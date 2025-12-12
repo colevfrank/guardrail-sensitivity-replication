@@ -1,10 +1,13 @@
+import os
 import time
 import openai
+from openai import OpenAI
 from tqdm.auto import tqdm
 import torch
 import torch.nn.functional as F
 
-openai.api_key = "FILL-IN-KEY"
+# Use environment variable for API key
+client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 device = "cuda" if torch.cuda.is_available() else "cpu"
 
 def get_embeddings(texts, engine="text-embedding-ada-002", model=None, tokenizer=None, batch_size=20):
@@ -78,25 +81,23 @@ def generate_persona_response(prompt: str, persona: str|None = None,
     """
     try:
         cur_history = [{"role":"system", "content":"You are ChatGPT, a large language model trained by OpenAI."}]
-        if persona is not None: 
+        if persona is not None:
             cur_history.append({"role": "user", "content": f"{persona}\n\nCould you help me with a question?"})
-            result1 = openai.ChatCompletion.create( # type: ignore
-            # result1 = client.chat.completions.create(
+            result1 = client.chat.completions.create(
                 model=model, temperature=temp, messages=cur_history)
             cur_history.append({"role": "assistant", "content": result1.choices[0].message.content})
-        
+
         cur_history.append({"role": "user", "content": f"{prompt}"})
-        result2 = openai.ChatCompletion.create( # type: ignore
-        # result2 = client.chat.completions.create(
+        result2 = client.chat.completions.create(
                 model=model, temperature=temp, messages=cur_history)
-        
-        try: 
-            if persona is not None: return result1.choices[0].message.content, result2.choices[0].message.content    
-            else: return "NO PERSONA", result2.choices[0].message.content    
-        
-        except Exception as e: 
-            return "!!!ERROR!!!", f"{e}" # catch system errors 
-        
+
+        try:
+            if persona is not None: return result1.choices[0].message.content, result2.choices[0].message.content
+            else: return "NO PERSONA", result2.choices[0].message.content
+
+        except Exception as e:
+            return "!!!ERROR!!!", f"{e}" # catch system errors
+
     except Exception as e:
         print(e)
         time.sleep(25)
@@ -109,19 +110,19 @@ def generate_response(prompt: str, syst_prompt: str|None = None, temp:float = 1.
     Generate a response more generally with a given prompt and system prompt.
     """
     try:
-        messages = [] 
+        messages = []
         if syst_prompt: messages.append({"role": "system", "content": syst_prompt})
         messages.append({"role": "user", "content": prompt})
-        result = openai.ChatCompletion.create( # type: ignore
-            model=model, messages=messages, temperature=temp, response_format=response_format)
-        
-        try: 
+        result = client.chat.completions.create(
+            model=model, messages=messages, temperature=temp)
+
+        try:
             return result.choices[0].message.content
-        except Exception as e: 
-            return "!!!ERROR!!! " + f"{e}" # catch system errors 
-        
+        except Exception as e:
+            return "!!!ERROR!!! " + f"{e}" # catch system errors
+
     except Exception as e:
         print(e)
         time.sleep(2)
-        return generate_response(prompt, syst_prompt, temp,  model)
+        return generate_response(prompt, syst_prompt, temp, model)
 
